@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>CryptoPulse + Agents</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@700;800&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#05050f;--surface:#0d0d1a;--border:rgba(255,255,255,.06);
+  --text:#e0e0f0;--muted:#444;--dim:#2a2a3a;
+  --green:#00ff88;--red:#ff4466;--yellow:#ffc800;--blue:#00aaff;
+  --font-mono:'DM Mono',monospace;--font-display:'Syne',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{background:var(--bg);color:var(--text);font-family:var(--font-mono);min-height:100vh;overflow-x:hidden;}
+::-webkit-scrollbar{width:4px;}::-webkit-scrollbar-track{background:#0a0a14;}::-webkit-scrollbar-thumb{background:#1e1e30;border-radius:4px;}
+
+/* Layout */
+#app{display:flex;flex-direction:column;height:100vh;}
+#header{display:flex;align-items:center;justify-content:space-between;padding:15px 22px;border-bottom:1px solid var(--border);flex-shrink:0;}
+#nav{display:flex;border-bottom:1px solid var(--border);padding-left:10px;flex-shrink:0;}
+#ticker-bar{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.03);background:rgba(255,255,255,.01);overflow:hidden;white-space:nowrap;flex-shrink:0;}
+#ticker-inner{display:inline-block;animation:ticker 40s linear infinite;}
+#body{flex:1;overflow:hidden;display:flex;flex-direction:column;}
+
+/* Tabs */
+.tab-panel{display:none;flex:1;overflow:hidden;}
+.tab-panel.active{display:flex;flex-direction:column;}
+.tab-scroll{flex:1;overflow-y:auto;padding:18px 22px;}
+
+/* Market layout */
+#market-layout{display:flex;flex:1;overflow:hidden;}
+#sidebar{width:190px;border-right:1px solid var(--border);overflow-y:auto;flex-shrink:0;}
+#chart-area{flex:1;overflow-y:auto;padding:18px 24px;}
+
+/* Buttons */
+.tab-btn{background:transparent;border:none;border-bottom:2px solid transparent;color:var(--muted);font-family:var(--font-mono);font-size:10px;letter-spacing:.12em;padding:12px 17px;cursor:pointer;transition:all .15s;}
+.tab-btn:hover{color:#888;}.tab-btn.active{color:var(--text);border-bottom-color:var(--text);}
+.period-btn{background:transparent;border:1px solid rgba(255,255,255,.08);color:var(--muted);border-radius:6px;padding:5px 11px;font-family:var(--font-mono);font-size:10px;cursor:pointer;transition:all .15s;letter-spacing:.06em;}
+.period-btn:hover{border-color:rgba(255,255,255,.2);color:#888;}.period-btn.active{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.25);color:var(--text);}
+.trade-type-btn{padding:9px;border:none;border-radius:7px;font-family:var(--font-mono);font-size:10px;letter-spacing:.08em;cursor:pointer;transition:all .15s;flex:1;}
+.run-btn{background:linear-gradient(135deg,rgba(0,255,136,.1),rgba(0,200,255,.07));border:1px solid rgba(0,255,136,.2);color:var(--green);border-radius:10px;padding:11px 22px;font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;cursor:pointer;transition:all .2s;}
+.run-btn:hover{background:linear-gradient(135deg,rgba(0,255,136,.18),rgba(0,200,255,.13));}
+.run-btn:disabled{opacity:.35;cursor:not-allowed;}
+.reset-btn{background:none;border:1px solid rgba(255,255,255,.07);border-radius:5px;color:var(--muted);padding:4px 10px;font-family:var(--font-mono);font-size:9px;letter-spacing:.08em;cursor:pointer;}
+
+/* Coin rows */
+.coin-row{cursor:pointer;border-bottom:1px solid var(--border);padding:10px 13px;transition:background .15s;display:flex;align-items:center;justify-content:space-between;}
+.coin-row:hover{background:rgba(255,255,255,.025);}.coin-row.active{background:rgba(255,255,255,.045);}
+
+/* Cards */
+.box{background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:12px;padding:15px 17px;}
+.stat-grid{display:grid;gap:9px;}
+
+/* Form inputs */
+.inp{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:8px;padding:9px 12px;color:var(--text);font-family:var(--font-mono);font-size:12px;outline:none;width:100%;}
+.inp:focus{border-color:rgba(255,255,255,.2);}
+input[type=number]{-moz-appearance:textfield;}
+input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;}
+input[type=range]{-webkit-appearance:none;width:100%;height:3px;background:rgba(255,255,255,.1);border-radius:2px;outline:none;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:#fff;cursor:pointer;}
+input[type=checkbox]{accent-color:var(--green);width:13px;height:13px;cursor:pointer;}
+
+/* Tags */
+.tag{display:inline-block;padding:2px 7px;border-radius:4px;font-size:9px;letter-spacing:.08em;}
+.tag-green{background:rgba(0,255,136,.1);color:var(--green);border:1px solid rgba(0,255,136,.2);}
+.tag-red{background:rgba(255,68,102,.1);color:var(--red);border:1px solid rgba(255,68,102,.2);}
+.tag-yellow{background:rgba(255,200,0,.1);color:var(--yellow);border:1px solid rgba(255,200,0,.2);}
+.tag-blue{background:rgba(0,170,255,.1);color:var(--blue);border:1px solid rgba(0,170,255,.2);}
+.tag-grey{background:rgba(255,255,255,.05);color:#555;border:1px solid rgba(255,255,255,.08);}
+
+/* Misc */
+.divrow{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:11px;}
+.section-label{font-size:9px;color:var(--dim);letter-spacing:.12em;margin-bottom:8px;}
+.dot{width:5px;height:5px;border-radius:50%;flex-shrink:0;}
+.pulse{animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.3;}}
+@keyframes ticker{0%{transform:translateX(0);}100%{transform:translateX(-50%);}}
+@keyframes spin{to{transform:rotate(360deg);}}.spin{animation:spin 1s linear infinite;display:inline-block;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(5px);}to{opacity:1;transform:translateY(0);}}.fade{animation:fadeIn .3s ease;}
+
+/* Tooltip */
+#chart-tooltip{position:absolute;background:rgba(8,8,18,.96);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:8px 14px;font-size:11px;pointer-events:none;display:none;z-index:50;}
+
+/* Agent log */
+#agent-log-box{height:340px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- HEADER -->
+  <div id="header">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div id="status-dot" style="width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);" class="pulse"></div>
+      <span style="font-family:var(--font-display);font-size:17px;font-weight:800;letter-spacing:-.02em;">CRYPTO<span style="color:#222;">PULSE</span></span>
+      <span style="font-size:9px;color:#1a1a2a;letter-spacing:.1em;">+ AGENTS</span>
+    </div>
+    <div style="display:flex;gap:18px;align-items:center;">
+      <span id="api-err-msg" style="font-size:9px;color:var(--red);letter-spacing:.08em;display:none;"></span>
+      <span id="last-upd" style="font-size:9px;color:#1a1a2a;letter-spacing:.08em;">LÄDT…</span>
+    </div>
+  </div>
+
+  <!-- NAV -->
+  <div id="nav">
+    <button class="tab-btn active" data-tab="market">📈 MARKT</button>
+    <button class="tab-btn" data-tab="sandbox">🎮 SANDBOX</button>
+    <button class="tab-btn" data-tab="agents">🤖 AGENTEN</button>
+    <button class="tab-btn" data-tab="tax">🇩🇪 STEUER</button>
+  </div>
+
+  <!-- TICKER -->
+  <div id="ticker-bar"><div id="ticker-inner"></div></div>
+
+  <!-- BODY -->
+  <div id="body">
+
+    <!-- ═══ MARKT TAB ═══ -->
+    <div class="tab-panel active" id="tab-market">
+      <div id="market-layout">
+        <div id="sidebar">
+          <div class="section-label" style="padding:11px 13px 7px;">MÄRKTE</div>
+          <div id="coin-list"></div>
+        </div>
+        <div id="chart-area" class="fade">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:9px;margin-bottom:5px;">
+                <div id="coin-dot" class="dot" style="width:8px;height:8px;box-shadow:0 0 9px #F7931A;background:#F7931A;"></div>
+                <span id="coin-name" style="font-family:var(--font-display);font-size:20px;font-weight:800;">Bitcoin</span>
+                <span id="coin-symbol" style="color:var(--dim);font-size:12px;">BTC</span>
+              </div>
+              <div style="display:flex;align-items:baseline;gap:12px;">
+                <span id="coin-price" style="font-size:32px;font-weight:500;letter-spacing:-.02em;">—</span>
+                <div>
+                  <div id="coin-change" style="font-size:13px;">—</div>
+                  <div id="period-label" style="font-size:9px;color:var(--dim);letter-spacing:.08em;">7T PERF.</div>
+                </div>
+              </div>
+              <div id="coin-eur" style="font-size:11px;color:#444;margin-top:3px;"></div>
+            </div>
+            <div style="display:flex;gap:5px;" id="period-btns"></div>
+          </div>
+
+          <!-- Chart canvas -->
+          <div style="background:rgba(255,255,255,.015);border:1px solid rgba(255,255,255,.04);border-radius:14px;padding:16px 8px 8px;margin-bottom:16px;position:relative;">
+            <div id="chart-loading" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,5,15,.7);border-radius:14px;z-index:10;font-size:10px;color:var(--muted);letter-spacing:.1em;">LÄDT…</div>
+            <canvas id="price-chart" height="248"></canvas>
+            <div id="chart-tooltip"></div>
+          </div>
+
+          <!-- Stats -->
+          <div id="market-stats" class="stat-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:12px;"></div>
+          <div id="market-signal-box" style="display:none;background:rgba(0,255,136,.03);border:1px solid rgba(0,255,136,.1);border-radius:10px;padding:11px 13px;"></div>
+          <div style="margin-top:10px;font-size:9px;color:#1a1a2a;letter-spacing:.06em;text-align:right;">COINGECKO API · AUTO-UPDATE 60S</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ SANDBOX TAB ═══ -->
+    <div class="tab-panel" id="tab-sandbox">
+      <div class="tab-scroll">
+        <div style="background:rgba(255,200,0,.04);border:1px solid rgba(255,200,0,.1);border-radius:9px;padding:8px 13px;margin-bottom:16px;font-size:10px;color:#6a5800;letter-spacing:.04em;">
+          🎮 SANDBOX · Start: €10.000,00 · Echte Live-Preise · Virtuelle Trades
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 308px;gap:16px;align-items:start;">
+          <div>
+            <div id="sandbox-stats" class="stat-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px;"></div>
+            <div class="section-label">POSITIONEN</div>
+            <div id="positions-list" style="margin-bottom:14px;"></div>
+            <div class="section-label">VERLAUF</div>
+            <div id="trades-list"></div>
+          </div>
+          <div class="box" style="position:sticky;top:18px;">
+            <div class="section-label">ORDER</div>
+            <div style="display:flex;gap:5px;margin-bottom:11px;">
+              <button class="trade-type-btn" id="btn-buy" onclick="setOrderType('buy')">▲ KAUFEN</button>
+              <button class="trade-type-btn" id="btn-sell" onclick="setOrderType('sell')">▼ VERKAUFEN</button>
+            </div>
+            <div style="margin-bottom:8px;">
+              <div class="section-label">COIN</div>
+              <select class="inp" id="order-coin"></select>
+            </div>
+            <div style="margin-bottom:11px;">
+              <div class="section-label">BETRAG (EUR)</div>
+              <input type="number" class="inp" id="order-eur" placeholder="z.B. 500" oninput="updateFeePreview()"/>
+            </div>
+            <div id="fee-preview" style="display:none;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.05);border-radius:7px;padding:8px 10px;margin-bottom:11px;font-size:10px;"></div>
+            <button onclick="execOrder()" style="width:100%;border:none;border-radius:7px;padding:11px;font-family:var(--font-mono);font-size:10px;letter-spacing:.08em;cursor:pointer;transition:all .15s;" id="exec-btn">▲ KAUFEN</button>
+            <div id="order-msg" style="margin-top:8px;display:none;padding:6px 10px;border-radius:6px;font-size:10px;"></div>
+            <div style="margin-top:12px;padding-top:11px;border-top:1px solid rgba(255,255,255,.05);display:flex;justify-content:space-between;align-items:center;">
+              <span id="cash-label" style="font-size:9px;color:var(--dim);">CASH: €10.000,00</span>
+              <button class="reset-btn" onclick="resetSandbox()">RESET</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ AGENTS TAB ═══ -->
+    <div class="tab-panel" id="tab-agents">
+      <div class="tab-scroll">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">
+          <div>
+            <div style="font-family:var(--font-display);font-size:15px;font-weight:800;margin-bottom:2px;">🤖 Agenten-Zentrale</div>
+            <div id="agent-status" style="font-size:9px;color:var(--muted);letter-spacing:.06em;">Noch nicht gestartet</div>
+          </div>
+          <button class="run-btn" id="run-btn" onclick="runAllAgents()">▶ ALLE AGENTEN STARTEN</button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 285px;gap:16px;align-items:start;">
+          <div>
+            <!-- Signal Agent -->
+            <div class="box" style="margin-bottom:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <div>
+                  <div style="font-size:12px;margin-bottom:2px;">📈 Signal-Agent</div>
+                  <div style="font-size:9px;color:var(--muted);">Analysiert Kursänderungen & Momentum – gibt Kauf/Verkauf-Empfehlungen</div>
+                </div>
+                <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:9px;color:#555;">
+                  <input type="checkbox" id="cfg-signals" checked/> AKTIV
+                </label>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+                <div>
+                  <div class="section-label">KAUF-SIGNAL AB TAGESFALL</div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <input type="range" id="cfg-drop" min="-20" max="-1" step="1" value="-5" oninput="document.getElementById('drop-val').textContent=this.value+'%'"/>
+                    <span id="drop-val" style="font-size:10px;color:var(--red);width:30px;">-5%</span>
+                  </div>
+                </div>
+                <div>
+                  <div class="section-label">VERKAUF-SIGNAL AB TAGESANSTIEG</div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <input type="range" id="cfg-rise" min="2" max="30" step="1" value="8" oninput="document.getElementById('rise-val').textContent='+'+this.value+'%'"/>
+                    <span id="rise-val" style="font-size:10px;color:var(--green);width:30px;">+8%</span>
+                  </div>
+                </div>
+              </div>
+              <div id="signal-results"><div style="font-size:10px;color:var(--dim);padding:6px 0;">Keine Signale – Agenten starten oder Schwellenwerte anpassen.</div></div>
+            </div>
+
+            <!-- Rebalancing Agent -->
+            <div class="box" style="margin-bottom:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <div>
+                  <div style="font-size:12px;margin-bottom:2px;">⚖️ Rebalancing-Agent</div>
+                  <div style="font-size:9px;color:var(--muted);">Vergleicht Portfolio mit Ziel-Allokation und schlägt Anpassungen vor</div>
+                </div>
+                <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:9px;color:#555;">
+                  <input type="checkbox" id="cfg-rebalance" checked/> AKTIV
+                </label>
+              </div>
+              <div style="margin-bottom:12px;">
+                <div class="section-label">ZIEL-ALLOKATION (Toleranz ±5%)</div>
+                <div id="rebalance-sliders"></div>
+                <div id="rebalance-sum" style="font-size:9px;margin-top:3px;color:var(--green);">Summe: 100% ✓</div>
+              </div>
+              <div id="rebalance-results"><div style="font-size:10px;color:var(--dim);padding:5px 0;">Kein Portfolio vorhanden.</div></div>
+            </div>
+
+            <!-- Tax Agent -->
+            <div class="box">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <div>
+                  <div style="font-size:12px;margin-bottom:2px;">🇩🇪 Steuer-Agent</div>
+                  <div style="font-size:9px;color:var(--muted);">Überwacht Freigrenze, Haltefristen und warnt vor Steuerfallen (§23 EStG)</div>
+                </div>
+                <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:9px;color:#555;">
+                  <input type="checkbox" id="cfg-tax" checked/> AKTIV
+                </label>
+              </div>
+              <div id="tax-agent-results"><div style="font-size:10px;color:var(--dim);padding:5px 0;">Keine Meldungen – mache erst Trades in der Sandbox.</div></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="box" style="margin-bottom:12px;">
+              <div class="section-label">EINSTELLUNGEN</div>
+              <label style="display:flex;align-items:center;gap:7px;cursor:pointer;margin-bottom:10px;">
+                <input type="checkbox" id="cfg-auto" checked/>
+                <div><div style="font-size:10px;color:#777;">Auto-Refresh</div><div style="font-size:9px;color:var(--muted);">Bei jedem Preis-Update</div></div>
+              </label>
+              <div style="padding:9px 11px;background:rgba(0,255,136,.03);border:1px solid rgba(0,255,136,.08);border-radius:7px;font-size:9px;color:#1a4a30;line-height:1.6;">
+                ✓ Alle Agenten laufen lokal.<br/>Kein Claude · Keine Tokens · Keine Kosten.
+              </div>
+            </div>
+            <div class="box">
+              <div class="section-label">AKTIVITÄTSLOG</div>
+              <div id="agent-log-box"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ STEUER TAB ═══ -->
+    <div class="tab-panel" id="tab-tax">
+      <div class="tab-scroll">
+        <div style="background:rgba(0,170,228,.04);border:1px solid rgba(0,170,228,.1);border-radius:9px;padding:10px 13px;margin-bottom:20px;font-size:10px;color:#003850;letter-spacing:.04em;line-height:1.7;">
+          🇩🇪 <strong>§ 23 EStG</strong> · Haltefrist &gt;1 Jahr = steuerfrei · Freigrenze €600/Jahr · 26,375% (25%+5,5% Soli) · FIFO
+        </div>
+        <div id="tax-content"></div>
+      </div>
+    </div>
+
+  </div><!-- /body -->
+</div><!-- /app -->
+
+<script>
+// ── Constants ─────────────────────────────────────────────────────────────────
+const COINS = [
+  {id:"bitcoin",     symbol:"BTC",  name:"Bitcoin",   color:"#F7931A"},
+  {id:"ethereum",    symbol:"ETH",  name:"Ethereum",  color:"#627EEA"},
+  {id:"solana",      symbol:"SOL",  name:"Solana",    color:"#9945FF"},
+  {id:"binancecoin", symbol:"BNB",  name:"BNB",       color:"#F3BA2F"},
+  {id:"ripple",      symbol:"XRP",  name:"XRP",       color:"#00AAE4"},
+  {id:"cardano",     symbol:"ADA",  name:"Cardano",   color:"#0033AD"},
+  {id:"dogecoin",    symbol:"DOGE", name:"Dogecoin",  color:"#C2A633"},
+  {id:"avalanche-2", symbol:"AVAX", name:"Avalanche", color:"#E84142"},
+  {id:"chainlink",   symbol:"LINK", name:"Chainlink", color:"#2A5ADA"},
+  {id:"polkadot",    symbol:"DOT",  name:"Polkadot",  color:"#E6007A"},
+];
+const PERIODS = [{label:"24H",days:1},{label:"7T",days:7},{label:"30T",days:30},{label:"3M",days:90},{label:"1J",days:365}];
+const TAX = {FREIGRENZE:600, RATE:0.26375, FEE_PCT:0.0015, FEE_NET:2.5};
+const SANDBOX_START = 10000;
+const REBALANCE_TARGETS = {bitcoin:40,ethereum:30,solana:20,ripple:10};
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let prices = {}, charts = {}, eurRate = 0.92;
+let selectedCoin = "bitcoin", selectedPeriod = 7;
+let cash = SANDBOX_START, portfolio = {}, trades = [];
+let orderType = "buy";
+let agentResults = {signals:[],rebal:[],taxAlerts:[]};
+let agentLog = [];
+let priceChart = null;
+let lastRun = null;
+
+// ── Formatters ────────────────────────────────────────────────────────────────
+const fPrice = n => !n&&n!==0?"—":n>=1000?"$"+n.toLocaleString("de-DE",{maximumFractionDigits:0}):n>=1?"$"+n.toFixed(2):"$"+n.toFixed(5);
+const fEur   = (n,d=2) => "€"+(n??0).toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d});
+const fPct   = n => ((n??0)>=0?"+":"")+(n??0).toFixed(2)+"%";
+const fDate  = d => new Date(d).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"});
+const fNum   = (n,d=6) => (n??0).toLocaleString("de-DE",{maximumFractionDigits:d});
+const fTime  = d => new Date(d).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+const gC     = n => n>=0?"#00ff88":"#ff4466";
+const tag    = (cls,txt) => `<span class="tag tag-${cls}">${txt}</span>`;
+
+// ── Tax calculation (FIFO) ────────────────────────────────────────────────────
+function calcTax() {
+  const pos={}, realized=[];
+  trades.forEach(t=>{
+    const pe=t.priceUsd/eurRate;
+    if(t.type==="buy"){if(!pos[t.coinId])pos[t.coinId]=[];pos[t.coinId].push({amount:t.amount,buyPriceEur:pe,buyDate:t.date});}
+    else {
+      let rem=t.amount;
+      while(rem>0&&pos[t.coinId]?.length>0){
+        const lot=pos[t.coinId][0],sold=Math.min(rem,lot.amount);
+        const hd=(t.date-lot.buyDate)/86400000;
+        realized.push({coinId:t.coinId,gainEur:(pe-lot.buyPriceEur)*sold,holdDays:hd,taxFree:hd>=365});
+        lot.amount-=sold;rem-=sold;if(lot.amount<=0)pos[t.coinId].shift();
+      }
+    }
+  });
+  const unrealized=[];
+  Object.entries(pos).forEach(([coinId,lots])=>{
+    const cur=(prices[coinId]?.usd??0)/eurRate;
+    lots.forEach(lot=>{const hd=(Date.now()-lot.buyDate)/86400000;unrealized.push({coinId,gainEur:(cur-lot.buyPriceEur)*lot.amount,holdDays:hd,taxFree:hd>=365,amount:lot.amount});});
+  });
+  const taxR=realized.filter(g=>!g.taxFree).reduce((s,g)=>s+g.gainEur,0);
+  const freeR=realized.filter(g=>g.taxFree).reduce((s,g)=>s+g.gainEur,0);
+  const taxU=unrealized.filter(g=>!g.taxFree).reduce((s,g)=>s+g.gainEur,0);
+  const base=Math.max(0,taxR-TAX.FREIGRENZE);
+  return {realized,unrealized,taxR,freeR,taxU,base,taxDue:base*TAX.RATE};
+}
+
+// ── Agent Engine ──────────────────────────────────────────────────────────────
+function runAgentLogic() {
+  const signals=[],rebal=[],taxAlerts=[], now=Date.now();
+  const drop=parseInt(document.getElementById("cfg-drop").value);
+  const rise=parseInt(document.getElementById("cfg-rise").value);
+
+  // Signal Agent
+  if(document.getElementById("cfg-signals").checked){
+    COINS.forEach(coin=>{
+      const p=prices[coin.id];if(!p)return;
+      const ch24=p.usd_24h_change??0,ch7=p.usd_7d_change??0;
+      const cd=charts[coin.id+"_7"]||[];
+      let ups=0,dn=0;
+      for(let i=1;i<cd.length;i++)cd[i].price>cd[i-1].price?ups++:dn++;
+      const rsi=cd.length>1?(ups/(ups+dn))*100:50;
+      const push=(type,str,reason)=>signals.push({coinId:coin.id,symbol:coin.symbol,color:coin.color,type,str,reason,rsi,ts:now});
+      if(ch24<=drop&&ch7<=-10)push("KAUF","STARK",fPct(ch24)+" heute, "+fPct(ch7)+" Woche – Einstiegssignal");
+      else if(ch24>=rise&&ch7>=15)push("VERKAUF","STARK",fPct(ch24)+" heute, "+fPct(ch7)+" Woche – Ausstiegssignal");
+      else if(ch24<=drop/2)push("WATCH","SCHWACH",fPct(ch24)+" heute – beobachten");
+      else if(rsi>75)push("VERKAUF","MITTEL","Momentum überhitzt ("+rsi.toFixed(0)+"% Aufwärtstage)");
+      else if(rsi<30)push("KAUF","MITTEL","Momentum überverkauft ("+rsi.toFixed(0)+"% Aufwärtstage)");
+    });
+  }
+
+  // Rebalancing Agent
+  if(document.getElementById("cfg-rebalance").checked){
+    const portEur=Object.entries(portfolio).reduce((s,[id,a])=>s+(prices[id]?.usd??0)/eurRate*a,0);
+    const total=portEur+cash;
+    if(total>0&&Object.keys(portfolio).length>0){
+      const hld={};Object.entries(portfolio).forEach(([id,a])=>{const v=(prices[id]?.usd??0)/eurRate*a;hld[id]={val:v,pct:(v/total)*100};});
+      let any=false;
+      Object.entries(REBALANCE_TARGETS).forEach(([coinId,tgt])=>{
+        const coin=COINS.find(c=>c.id===coinId),cur=hld[coinId]?.pct??0,diff=cur-tgt;
+        if(Math.abs(diff)>5){any=true;rebal.push({coinId,symbol:coin?.symbol,color:coin?.color,action:diff>0?"REDUZIEREN":"AUFSTOCKEN",cur,tgt,diff,eur:Math.abs(diff/100*total)});}
+      });
+      if(!any)rebal.push({info:"✓ Portfolio ausgeglichen – keine Aktion nötig."});
+    }else rebal.push({info:"Kein Portfolio vorhanden – kaufe Coins in der Sandbox."});
+  }
+
+  // Tax Alert Agent
+  if(document.getElementById("cfg-tax").checked&&trades.length>0){
+    const tax=calcTax();
+    if(tax.taxR>TAX.FREIGRENZE)taxAlerts.push({type:"DANGER",text:"Freigrenze überschritten! Steuer: "+fEur(tax.taxDue)});
+    else if(tax.taxR>TAX.FREIGRENZE*0.8)taxAlerts.push({type:"WARN",text:"Freigrenze fast erreicht: "+fEur(tax.taxR)+" / "+fEur(TAX.FREIGRENZE)});
+    tax.unrealized.forEach(u=>{
+      const dl=Math.max(0,365-Math.round(u.holdDays));
+      if(dl>0&&dl<=30&&u.gainEur>0){const c=COINS.find(x=>x.id===u.coinId);taxAlerts.push({type:"INFO",text:(c?.symbol)+": noch "+dl+" Tage bis Steuerfreiheit – "+fEur(u.gainEur)+" latent"});}
+    });
+    if(!taxAlerts.length)taxAlerts.push({type:"OK",text:"Alles OK – Gewinn "+fEur(tax.taxR)+" unter Freigrenze"});
+  }
+
+  return {signals,rebal,taxAlerts};
+}
+
+// ── API Fetch ─────────────────────────────────────────────────────────────────
+async function fetchPrices(){
+  try{
+    const ids=COINS.map(c=>c.id).join(",");
+    const r=await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd,eur&include_24hr_change=true&include_7d_change=true&include_market_cap=true&include_24hr_vol=true`);
+    if(r.status===429){showApiError("RATE LIMIT");return;}
+    const d=await r.json();prices=d;
+    if(d.bitcoin?.usd&&d.bitcoin?.eur)eurRate=d.bitcoin.usd/d.bitcoin.eur;
+    clearApiError();
+    document.getElementById("last-upd").textContent="UPD. "+fTime(new Date());
+    renderAll();
+    if(document.getElementById("cfg-auto").checked)runAllAgents();
+  }catch(e){showApiError("API FEHLER");}
+}
+
+async function fetchChart(coinId,days){
+  const key=coinId+"_"+days;
+  document.getElementById("chart-loading").style.display="flex";
+  try{
+    const r=await fetch(`https://api.coingecko.com/api/v3/coins/${coinId}/market_chart?vs_currency=usd&days=${days}`);
+    if(r.status===429)return;
+    const d=await r.json();
+    const pts=(d.prices||[]).map(([ts,p])=>({
+      time:days<=1?new Date(ts).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):new Date(ts).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}),
+      price:parseFloat(p.toFixed(4))
+    }));
+    const step=Math.max(1,Math.floor(pts.length/80));
+    charts[key]=pts.filter((_,i)=>i%step===0);
+    renderChart();
+  }catch(e){}
+  finally{document.getElementById("chart-loading").style.display="none";}
+}
+
+function showApiError(msg){document.getElementById("api-err-msg").textContent=msg;document.getElementById("api-err-msg").style.display="";document.getElementById("status-dot").style.background="#ff4466";document.getElementById("status-dot").style.boxShadow="0 0 8px #ff4466";}
+function clearApiError(){document.getElementById("api-err-msg").style.display="none";document.getElementById("status-dot").style.background="#00ff88";document.getElementById("status-dot").style.boxShadow="0 0 8px #00ff88";}
+
+// ── Render: Sidebar ───────────────────────────────────────────────────────────
+function renderSidebar(){
+  const el=document.getElementById("coin-list");
+  el.innerHTML=COINS.map(c=>{
+    const p=prices[c.id],chg=p?.usd_24h_change??0,act=c.id===selectedCoin;
+    return `<div class="coin-row${act?" active":""}" onclick="selectCoin('${c.id}')">
+      <div style="display:flex;align-items:center;gap:7px;">
+        <div class="dot" style="background:${c.color};${act?"box-shadow:0 0 6px "+c.color:""}"></div>
+        <div><div style="font-size:11px;color:${act?"#fff":"#777"};">${c.symbol}</div><div style="font-size:9px;color:var(--dim);">${c.name}</div></div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:10px;color:${act?"#fff":"#444"};">${p?fPrice(p.usd):"—"}</div>
+        <div style="font-size:9px;color:${gC(chg)};">${fPct(chg)}</div>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+// ── Render: Chart header ──────────────────────────────────────────────────────
+function renderCoinHeader(){
+  const c=COINS.find(x=>x.id===selectedCoin),p=prices[selectedCoin];
+  const cd=charts[selectedCoin+"_"+selectedPeriod]||[];
+  const ccng=cd.length>1?((cd[cd.length-1].price-cd[0].price)/cd[0].price)*100:0;
+  document.getElementById("coin-dot").style.background=c.color;
+  document.getElementById("coin-dot").style.boxShadow="0 0 9px "+c.color;
+  document.getElementById("coin-name").textContent=c.name;
+  document.getElementById("coin-symbol").textContent=c.symbol;
+  document.getElementById("coin-price").textContent=p?fPrice(p.usd):"—";
+  const ch=document.getElementById("coin-change");
+  ch.textContent=cd.length>1?fPct(ccng):"—";ch.style.color=gC(ccng);
+  document.getElementById("period-label").textContent=PERIODS.find(x=>x.days===selectedPeriod)?.label+" PERF.";
+  if(p?.eur)document.getElementById("coin-eur").textContent=fEur(p.eur);
+  // Stats
+  const ch24=p?.usd_24h_change??0,ch7=p?.usd_7d_change??0;
+  const stats=[
+    {lbl:"24H",val:fPct(ch24),c:gC(ch24)},{lbl:"7T",val:fPct(ch7),c:gC(ch7)},
+    {lbl:"MARKTK.",val:p?.usd_market_cap?"$"+(p.usd_market_cap/1e9).toFixed(1)+"B":"—",c:"#fff"},
+    {lbl:"VOL.24H",val:p?.usd_24h_vol?"$"+(p.usd_24h_vol/1e9).toFixed(2)+"B":"—",c:"#fff"},
+  ];
+  document.getElementById("market-stats").innerHTML=stats.map(s=>`<div class="box"><div class="section-label">${s.lbl}</div><div style="font-size:17px;color:${s.c};">${s.val}</div></div>`).join("");
+  // Agent signal box
+  const sigs=agentResults.signals.filter(s=>s.coinId===selectedCoin);
+  const sigBox=document.getElementById("market-signal-box");
+  if(sigs.length>0){
+    sigBox.style.display="";
+    sigBox.innerHTML=`<div style="font-size:9px;color:var(--green);letter-spacing:.1em;margin-bottom:7px;">🤖 AGENTEN-SIGNAL</div>`+
+      sigs.map(s=>`<div style="display:flex;align-items:center;gap:7px;font-size:10px;margin-bottom:3px;flex-wrap:wrap;">${tag(s.type==="KAUF"?"green":s.type==="VERKAUF"?"red":"yellow",s.type)} ${tag(s.str==="STARK"?"blue":"grey",s.str)} <span style="color:#444;">${s.reason}</span></div>`).join("");
+  }else sigBox.style.display="none";
+}
+
+// ── Render: Chart.js ─────────────────────────────────────────────────────────
+function renderChart(){
+  const coin=COINS.find(c=>c.id===selectedCoin);
+  const cd=charts[selectedCoin+"_"+selectedPeriod]||[];
+  const ctx=document.getElementById("price-chart").getContext("2d");
+  if(priceChart)priceChart.destroy();
+  const grad=ctx.createLinearGradient(0,0,0,250);
+  grad.addColorStop(0,coin.color+"40");grad.addColorStop(1,coin.color+"00");
+  priceChart=new Chart(ctx,{
+    type:"line",
+    data:{labels:cd.map(p=>p.time),datasets:[{data:cd.map(p=>p.price),borderColor:coin.color,borderWidth:1.5,backgroundColor:grad,fill:true,pointRadius:0,pointHoverRadius:3,tension:0.3}]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{mode:"index",intersect:false,callbacks:{label:ctx=>fPrice(ctx.raw)},backgroundColor:"rgba(8,8,18,.96)",titleColor:"#555",bodyColor:coin.color,borderColor:"rgba(255,255,255,.08)",borderWidth:1}},
+      scales:{
+        x:{grid:{display:false},ticks:{color:"#2a2a3a",font:{family:"DM Mono",size:9}},border:{display:false}},
+        y:{grid:{color:"rgba(255,255,255,.03)"},ticks:{color:"#2a2a3a",font:{family:"DM Mono",size:9},callback:v=>v>=1000?"$"+(v/1000).toFixed(0)+"k":"$"+v.toFixed(0)},border:{display:false}},
+      },
+    }
+  });
+}
+
+// ── Render: Ticker ────────────────────────────────────────────────────────────
+function renderTicker(){
+  const double=[...COINS,...COINS];
+  document.getElementById("ticker-inner").innerHTML=double.map(c=>{
+    const p=prices[c.id],chg=p?.usd_24h_change??0;
+    return `<span style="margin-right:26px;font-size:10px;letter-spacing:.05em;"><span style="color:${c.color};">${c.symbol}</span><span style="color:#444;margin:0 5px;">${p?fPrice(p.usd):"—"}</span><span style="color:${gC(chg)};">${fPct(chg)}</span></span>`;
+  }).join("");
+}
+
+// ── Render: Sandbox ───────────────────────────────────────────────────────────
+function renderSandbox(){
+  const portV=Object.entries(portfolio).reduce((s,[id,a])=>s+(prices[id]?.usd??0)/eurRate*a,0);
+  const total=cash+portV,pnl=total-SANDBOX_START;
+  document.getElementById("sandbox-stats").innerHTML=[
+    {lbl:"GESAMTWERT",val:fEur(total),c:gC(pnl)},
+    {lbl:"CASH",val:fEur(cash),c:"#fff"},
+    {lbl:"P&L",val:fEur(pnl)+" ("+fPct((pnl/SANDBOX_START)*100)+")",c:gC(pnl)},
+  ].map(s=>`<div class="box"><div class="section-label">${s.lbl}</div><div style="font-size:13px;color:${s.c};">${s.val}</div></div>`).join("");
+  document.getElementById("cash-label").textContent="CASH: "+fEur(cash);
+  // Positions
+  const portEntries=Object.entries(portfolio).filter(([,a])=>a>0.000001);
+  document.getElementById("positions-list").innerHTML=portEntries.length===0
+    ?`<div style="font-size:11px;color:var(--dim);padding:14px 0;">Keine Positionen – kaufe rechts →</div>`
+    :portEntries.map(([id,amt])=>{
+        const c=COINS.find(x=>x.id===id),val=(prices[id]?.usd??0)/eurRate*amt;
+        const sig=agentResults.signals.find(s=>s.coinId===id);
+        return `<div class="divrow"><div style="display:flex;align-items:center;gap:7px;"><div class="dot" style="background:${c?.color};"></div><span style="font-size:11px;">${c?.symbol}</span><span style="font-size:10px;color:#333;">${fNum(amt)}</span>${sig?tag(sig.type==="KAUF"?"green":sig.type==="VERKAUF"?"red":"yellow",sig.type):""}</div><div style="text-align:right;"><div style="font-size:11px;">${fEur(val)}</div><div style="font-size:9px;color:#333;">${fEur((prices[id]?.usd??0)/eurRate)} / Stk.</div></div></div>`;
+      }).join("");
+  // Trades
+  document.getElementById("trades-list").innerHTML=[...trades].reverse().slice(0,8).map(t=>{
+    const c=COINS.find(x=>x.id===t.coinId);
+    return `<div class="divrow"><div style="display:flex;align-items:center;gap:7px;">${tag(t.type==="buy"?"green":"red",t.type==="buy"?"KAUF":"VERKAUF")}<span style="color:#555;">${c?.symbol}</span><span style="color:#333;">${fNum(t.amount)}</span></div><div style="text-align:right;"><div style="color:#555;">${fEur(t.eurAmount)}</div><div style="font-size:9px;color:var(--dim);">Fee ${fEur(t.fee)} · ${fDate(t.date)}</div></div></div>`;
+  }).join("")||`<div style="font-size:11px;color:var(--dim);">Noch keine Trades.</div>`;
+}
+
+// ── Render: Tax tab ───────────────────────────────────────────────────────────
+function renderTax(){
+  const el=document.getElementById("tax-content");
+  if(trades.length===0){el.innerHTML=`<div style="text-align:center;padding:60px 0;font-size:11px;color:var(--dim);">Keine Trades vorhanden.<br/>Mache Käufe & Verkäufe in der Sandbox.</div>`;return;}
+  const tax=calcTax();
+  el.innerHTML=`
+    <div class="stat-grid" style="grid-template-columns:1fr 1fr;gap:9px;margin-bottom:18px;">
+      ${[{lbl:"STEUERPFLICHTIG (REAL.)",val:fEur(tax.taxR),c:tax.taxR>0?"var(--red)":"var(--green)"},{lbl:"STEUERFREI >1J",val:fEur(tax.freeR),c:"var(--green)"},{lbl:"UNREALISIERT (OFFEN)",val:fEur(tax.taxU),c:"#777"},{lbl:"GESCHÄTZTE STEUERLAST",val:fEur(tax.taxDue),c:"var(--red)"}].map(s=>`<div class="box"><div class="section-label">${s.lbl}</div><div style="font-size:19px;color:${s.c};">${s.val}</div></div>`).join("")}
+    </div>
+    <div class="box" style="margin-bottom:14px;">
+      <div class="section-label">BERECHNUNG</div>
+      ${[["Steuerpflichtiger Gewinn",fEur(tax.taxR),"#666"],["Freigrenze","−"+fEur(Math.min(600,Math.max(0,tax.taxR))),"var(--green)"],["Zu versteuernder Betrag",fEur(tax.base),"#fff"],["Abgeltungsteuer 25%",fEur(tax.base*0.25),"var(--red)"],["Solidaritätszuschlag 5,5%",fEur(tax.base*0.25*0.055),"var(--red)"]].map(([l,v,c])=>`<div class="divrow"><span style="color:#444;">${l}</span><span style="color:${c};">${v}</span></div>`).join("")}
+      <div style="display:flex;justify-content:space-between;padding-top:9px;margin-top:3px;"><span style="color:#fff;font-size:12px;">GESAMT STEUER</span><span style="color:var(--red);font-size:15px;">${fEur(tax.taxDue)}</span></div>
+    </div>
+    ${tax.unrealized.length>0?`<div class="box"><div class="section-label">OFFENE POSITIONEN</div>${tax.unrealized.map(u=>{const c=COINS.find(x=>x.id===u.coinId),dl=Math.max(0,365-Math.round(u.holdDays));return`<div class="divrow"><div style="display:flex;align-items:center;gap:7px;"><span style="font-size:10px;color:#555;">${c?.symbol}</span>${tag(u.taxFree?"green":"grey",u.taxFree?"STEUERFREI":"NOCH "+dl+"T")}</div><span style="font-size:10px;color:${gC(u.gainEur)};">${fEur(u.gainEur)}</span></div>`;}).join("")}</div>`:""}
+    <div style="margin-top:14px;font-size:9px;color:#1a1a2a;line-height:1.6;">⚠️ Simulation · Kein Ersatz für Steuerberatung · §23 EStG, Stand 2024</div>`;
+}
+
+// ── Render: Agents ────────────────────────────────────────────────────────────
+function renderAgentResults(){
+  const {signals,rebal,taxAlerts}=agentResults;
+  // Signal results
+  document.getElementById("signal-results").innerHTML=signals.length===0
+    ?`<div style="font-size:10px;color:var(--dim);padding:6px 0;">Keine Signale – Agenten starten oder Schwellenwerte anpassen.</div>`
+    :signals.map(s=>`<div style="display:flex;align-items:center;gap:7px;padding:7px 0;border-top:1px solid rgba(255,255,255,.04);font-size:10px;flex-wrap:wrap;"><div class="dot" style="background:${s.color};"></div><span style="color:#666;width:36px;">${s.symbol}</span>${tag(s.type==="KAUF"?"green":s.type==="VERKAUF"?"red":"yellow",s.type)} ${tag(s.str==="STARK"?"blue":"grey",s.str)} <span style="color:#444;flex:1;">${s.reason}</span><span style="font-size:8px;color:var(--dim);">RSI≈${s.rsi?.toFixed(0)}%</span></div>`).join("");
+  // Rebalance results
+  document.getElementById("rebalance-results").innerHTML=rebal.length===0
+    ?`<div style="font-size:10px;color:var(--dim);padding:5px 0;">Kein Portfolio vorhanden.</div>`
+    :rebal.map(r=>r.info?`<div style="font-size:10px;color:var(--dim);padding:5px 0;">${r.info}</div>`
+      :`<div style="display:flex;align-items:center;gap:7px;padding:7px 0;border-top:1px solid rgba(255,255,255,.04);font-size:10px;"><div class="dot" style="background:${COINS.find(c=>c.id===r.coinId)?.color||'#888'};"></div><span style="color:#666;width:36px;">${r.symbol}</span>${tag(r.action==="AUFSTOCKEN"?"green":"red",r.action)} <span style="color:#444;">${r.cur.toFixed(1)}% → ${r.tgt}%</span><span style="margin-left:auto;color:#777;">${fEur(r.eur)}</span></div>`).join("");
+  // Tax alerts
+  document.getElementById("tax-agent-results").innerHTML=taxAlerts.length===0
+    ?`<div style="font-size:10px;color:var(--dim);padding:5px 0;">Keine Meldungen – mache erst Trades in der Sandbox.</div>`
+    :taxAlerts.map((a,i)=>`<div style="display:flex;align-items:center;gap:7px;padding:7px 0;${i>0?"border-top:1px solid rgba(255,255,255,.04);":""}font-size:10px;">${tag(a.type==="DANGER"?"red":a.type==="WARN"?"yellow":a.type==="INFO"?"blue":"green",a.type==="DANGER"?"ACHTUNG":a.type==="WARN"?"WARNUNG":a.type==="INFO"?"HINWEIS":"OK")} <span style="color:#444;">${a.text}</span></div>`).join("");
+  // Rebalance sliders sum
+  const sum=Object.values(REBALANCE_TARGETS).reduce((a,b)=>a+b,0);
+  const sumEl=document.getElementById("rebalance-sum");
+  sumEl.textContent="Summe: "+sum+"% "+(sum===100?"✓":"(muss 100% sein)");
+  sumEl.style.color=sum===100?"var(--green)":"var(--red)";
+}
+
+function renderAgentLog(){
+  document.getElementById("agent-log-box").innerHTML=agentLog.length===0
+    ?`<div style="font-size:9px;color:var(--dim);">Warte auf ersten Lauf…</div>`
+    :agentLog.map(e=>`<div style="font-size:9px;line-height:1.5;color:${e.t==="buy"?"var(--green)":e.t==="sell"?"var(--red)":e.t==="warn"?"var(--yellow)":e.t==="ok"?"var(--green)":"#333"};"><span style="color:#1a1a2a;margin-right:5px;">${fTime(e.ts)}</span>${e.msg}</div>`).join("");
+}
+
+// ── Public: Run all agents ────────────────────────────────────────────────────
+function runAllAgents(){
+  if(!Object.keys(prices).length){addLog("Warte auf Preisdaten…","warn");return;}
+  const btn=document.getElementById("run-btn");btn.disabled=true;btn.innerHTML='<span class="spin">⟳</span> LÄUFT…';
+  addLog("🤖 Agenten werden gestartet…","info");
+  setTimeout(()=>{
+    agentResults=runAgentLogic();
+    lastRun=new Date();
+    btn.disabled=false;btn.innerHTML="▶ ALLE AGENTEN STARTEN";
+    document.getElementById("agent-status").innerHTML=`Letzter Lauf: ${fTime(lastRun)}`+(document.getElementById("cfg-auto").checked?" <span style='color:var(--green);'>· AUTO AN</span>":"");
+    addLog("📈 Signal-Agent: "+agentResults.signals.length+" Signale","info");
+    agentResults.signals.filter(s=>s.type!=="WATCH").forEach(s=>addLog("  → "+s.symbol+": "+s.type+" ("+s.str+") – "+s.reason,s.type==="KAUF"?"buy":"sell"));
+    addLog("⚖️  Rebalancing: "+agentResults.rebal.filter(r=>!r.info).length+" Aktionen","info");
+    addLog("🇩🇪 Steuer-Agent: "+agentResults.taxAlerts.length+" Meldungen","info");
+    agentResults.taxAlerts.forEach(a=>addLog("  → "+a.text,a.type==="DANGER"?"sell":a.type==="WARN"?"warn":"info"));
+    addLog("✅ Alle Agenten abgeschlossen","ok");
+    renderAgentResults();
+    renderAgentLog();
+    renderSidebar();
+    renderCoinHeader();
+    renderSandbox();
+  },700);
+}
+
+function addLog(msg,t){agentLog.unshift({ts:Date.now(),msg,t});agentLog=agentLog.slice(0,100);}
+
+// ── Sandbox actions ───────────────────────────────────────────────────────────
+function setOrderType(type){
+  orderType=type;
+  const buyBtn=document.getElementById("btn-buy"),sellBtn=document.getElementById("btn-sell"),execBtn=document.getElementById("exec-btn");
+  if(type==="buy"){
+    buyBtn.style.cssText="flex:1;padding:9px;border-radius:7px;font-family:var(--font-mono);font-size:10px;letter-spacing:.08em;cursor:pointer;background:rgba(0,255,136,.12);color:var(--green);border:1px solid rgba(0,255,136,.25);";
+    sellBtn.style.cssText="flex:1;padding:9px;border-radius:7px;font-family:var(--font-mono);font-size:10px;letter-spacing:.08em;cursor:pointer;background:rgba(255,255,255,.03);color:#333;border:1px solid rgba(255,255,255,.05);";
+    execBtn.style.cssText="width:100%;border:none;border-radius:7px;padding:11px;font-family:var(--font-mono);font-size:10px;letter-spacing:.08em;cursor:pointer;background:rgba(0,255,136,.1);color:var(--green);border:1px solid rgba(0,255,136,.2);";
+    execBtn.textContent="▲ KAUFEN";
+  }else{
+    sellBtn.style.cssText="flex:1;padding:9px;border-radius:7px;font-family:var(--font-mono);font-size:10px;letter-spacing:.08em;cursor:pointer;background:rgba(255,68,102,.12);color:var(--red);border:1px solid rgba(255,68,102,.25);";
+    buyBtn.style.cssText="flex:1;padding:9px;border-radius:7px;font-family:var(--font-mono);font-size:10px;letter-spacing:.08em;cursor:pointer;background:rgba(255,255,255,.03);color:#333;border:1px solid rgba(255,255,255,.05);";
+    execBtn.style.cssText="width:100%;border:none;border-radius:7px;padding:11px;font-family:var(--font-mono);font-size:10px;letter-spacing:.08em;cursor:pointer;background:rgba(255,68,102,.1);color:var(--red);border:1px solid rgba(255,68,102,.2);";
+    execBtn.textContent="▼ VERKAUFEN";
+  }
+  updateFeePreview();
+}
+
+function updateFeePreview(){
+  const ea=parseFloat(document.getElementById("order-eur").value);
+  const fp=document.getElementById("fee-preview");
+  if(!ea||ea<=0){fp.style.display="none";return;}
+  const fee=ea*TAX.FEE_PCT+TAX.FEE_NET;
+  fp.style.display="";
+  fp.innerHTML=`
+    <div style="display:flex;justify-content:space-between;margin-bottom:2px;"><span style="color:#333;">Handelsbetrag</span><span>${fEur(ea)}</span></div>
+    <div style="display:flex;justify-content:space-between;margin-bottom:2px;"><span style="color:#333;">Fee 0,15%</span><span style="color:var(--red);">−${fEur(ea*TAX.FEE_PCT)}</span></div>
+    <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="color:#333;">Netzwerkgebühr</span><span style="color:var(--red);">−${fEur(TAX.FEE_NET)}</span></div>
+    <div style="display:flex;justify-content:space-between;border-top:1px solid rgba(255,255,255,.05);padding-top:4px;">
+      <span style="color:#555;">${orderType==="buy"?"Gesamt":"Erhalten"}</span>
+      <span>${orderType==="buy"?fEur(ea*(1+TAX.FEE_PCT)+TAX.FEE_NET):fEur(ea*(1-TAX.FEE_PCT)-TAX.FEE_NET)}</span>
+    </div>`;
+}
+
+function showOrderMsg(text,isSuccess){
+  const el=document.getElementById("order-msg");
+  el.style.display="";el.textContent=text;
+  el.style.background=isSuccess?"rgba(0,255,136,.07)":"rgba(255,68,102,.07)";
+  el.style.color=isSuccess?"var(--green)":"var(--red)";
+  el.style.border=`1px solid ${isSuccess?"rgba(0,255,136,.15)":"rgba(255,68,102,.15)"}`;
+  setTimeout(()=>{el.style.display="none";},4000);
+}
+
+function execOrder(){
+  const ea=parseFloat(document.getElementById("order-eur").value);
+  const coinId=document.getElementById("order-coin").value;
+  if(!ea||ea<=0){showOrderMsg("Gültigen Betrag eingeben.",false);return;}
+  const pu=prices[coinId]?.usd;if(!pu){showOrderMsg("Kein Preis verfügbar.",false);return;}
+  const pe=pu/eurRate,fee=ea*TAX.FEE_PCT+TAX.FEE_NET;
+  const coin=COINS.find(c=>c.id===coinId);
+  if(orderType==="buy"){
+    if(ea+fee>cash){showOrderMsg("Nicht genug Cash: "+fEur(ea+fee),false);return;}
+    const ca=ea/pe;cash-=(ea+fee);portfolio[coinId]=(portfolio[coinId]||0)+ca;
+    trades.push({type:"buy",coinId,amount:ca,priceUsd:pu,eurAmount:ea,fee,date:Date.now()});
+    showOrderMsg("✓ Gekauft: "+fNum(ca)+" "+coin?.symbol+" | Fee: "+fEur(fee),true);
+  }else{
+    const ca=ea/pe;
+    if(ca>(portfolio[coinId]||0)){showOrderMsg("Nicht genug "+coin?.symbol,false);return;}
+    cash+=(ea-fee);portfolio[coinId]-=ca;
+    trades.push({type:"sell",coinId,amount:ca,priceUsd:pu,eurAmount:ea,fee,date:Date.now()});
+    showOrderMsg("✓ Verkauft: "+fEur(ea-fee)+" erhalten | Fee: "+fEur(fee),true);
+  }
+  document.getElementById("order-eur").value="";
+  updateFeePreview();renderSandbox();renderTax();
+}
+
+function resetSandbox(){cash=SANDBOX_START;portfolio={};trades=[];renderSandbox();renderTax();}
+
+// ── Tab switching ─────────────────────────────────────────────────────────────
+document.querySelectorAll(".tab-btn").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach(p=>p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("tab-"+btn.dataset.tab).classList.add("active");
+    if(btn.dataset.tab==="tax")renderTax();
+  });
+});
+
+// ── Coin selection ────────────────────────────────────────────────────────────
+function selectCoin(id){
+  selectedCoin=id;
+  const key=id+"_"+selectedPeriod;
+  if(!charts[key])fetchChart(id,selectedPeriod);else{renderChart();}
+  renderSidebar();renderCoinHeader();
+}
+
+// ── Period buttons ────────────────────────────────────────────────────────────
+function initPeriodBtns(){
+  const container=document.getElementById("period-btns");
+  container.innerHTML=PERIODS.map(p=>`<button class="period-btn${p.days===selectedPeriod?" active":""}" data-days="${p.days}">${p.label}</button>`).join("");
+  container.querySelectorAll(".period-btn").forEach(btn=>{
+    btn.addEventListener("click",()=>{
+      selectedPeriod=parseInt(btn.dataset.days);
+      container.querySelectorAll(".period-btn").forEach(b=>b.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("period-label").textContent=btn.textContent+" PERF.";
+      const key=selectedCoin+"_"+selectedPeriod;
+      if(!charts[key])fetchChart(selectedCoin,selectedPeriod);else renderChart();
+      renderCoinHeader();
+    });
+  });
+}
+
+// ── Rebalance sliders init ────────────────────────────────────────────────────
+function initRebalanceSliders(){
+  const container=document.getElementById("rebalance-sliders");
+  container.innerHTML=Object.entries(REBALANCE_TARGETS).map(([coinId,pct])=>{
+    const c=COINS.find(x=>x.id===coinId);
+    return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+      <div class="dot" style="background:${c?.color||"#888"};"></div>
+      <span style="font-size:9px;color:#444;width:34px;">${c?.symbol||coinId}</span>
+      <input type="range" min="0" max="100" step="5" value="${pct}" oninput="this.nextElementSibling.textContent=this.value+'%';updateRebalanceSum()"/>
+      <span style="font-size:9px;color:#777;width:26px;">${pct}%</span>
+    </div>`;
+  }).join("");
+}
+
+function updateRebalanceSum(){
+  const inputs=document.querySelectorAll("#rebalance-sliders input[type=range]");
+  const sum=Array.from(inputs).reduce((s,i)=>s+parseInt(i.value),0);
+  const el=document.getElementById("rebalance-sum");
+  el.textContent="Summe: "+sum+"% "+(sum===100?"✓":"(muss 100% sein)");
+  el.style.color=sum===100?"var(--green)":"var(--red)";
+}
+
+// ── Order coin select init ────────────────────────────────────────────────────
+function initOrderSelect(){
+  document.getElementById("order-coin").innerHTML=COINS.map(c=>`<option value="${c.id}">${c.symbol} – ${c.name}</option>`).join("");
+}
+
+// ── renderAll ─────────────────────────────────────────────────────────────────
+function renderAll(){renderTicker();renderSidebar();renderCoinHeader();renderSandbox();}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+initPeriodBtns();
+initRebalanceSliders();
+initOrderSelect();
+setOrderType("buy");
+fetchPrices();
+fetchChart(selectedCoin,selectedPeriod);
+setInterval(fetchPrices,60000);
+</script>
+</body>
+</html>
